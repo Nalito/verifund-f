@@ -11,7 +11,7 @@ export default function UserLoginPage() {
         "password": "testuser",
       }
 
-      const response = await axios.post("https://verifund-mmwl.onrender.com/api/auth/login/", payLoad);
+      const response = await axios.post("https://verifund-mmwl.onrender.com/api/auth/login", payLoad);
       console.log("Login successful:", response.data);
     } catch (error) {
       console.error("Login failed:", error);
