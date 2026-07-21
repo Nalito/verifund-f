@@ -1,6 +1,18 @@
 import Image from "next/image";
 import Link from "next/link";
-import { campaigns } from "./campaigns";
+import type { Campaign } from "./campaigns";
+
+async function getCampaigns(): Promise<Campaign[]> {
+  try {
+    const res = await fetch(`${process.env.NEXT_PUBLIC_BASEURL}/api/campaigns`, {
+      cache: "no-store",
+    });
+    if (!res.ok) return [];
+    return res.json();
+  } catch {
+    return [];
+  }
+}
 
 const categoryLabels: Record<string, string> = {
   ALL: "All Categories",
@@ -14,20 +26,13 @@ const categoryLabels: Record<string, string> = {
   OTHER: "Others",
 };
 
-const donorCounts: Record<string, number> = {
-  cmp_001: 120,
-  cmp_002: 78,
-  cmp_003: 92,
-  cmp_004: 87,
-  cmp_005: 64,
-  cmp_006: 45,
-};
-
 function formatNaira(amount: number) {
   return `₦${amount.toLocaleString("en-NG")}`;
 }
 
-export default function CampaignsPage() {
+export default async function CampaignsPage() {
+  const campaigns = await getCampaigns();
+
   return (
     <main className="px-4 pb-10 pt-4 sm:px-8 lg:px-12">
       <section className="mx-auto max-w-7xl">
@@ -37,9 +42,11 @@ export default function CampaignsPage() {
         </div>
 
         <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {campaigns.length === 0 && (
+            <p className="col-span-full py-12 text-center text-sm text-slate-500">No campaigns found.</p>
+          )}
           {campaigns.map((campaign) => {
             const progress = Math.min(100, Math.round((campaign.amountRaised / campaign.amountNeeded) * 100));
-            const donors = donorCounts[campaign.id] ?? 30;
 
             return (
               <Link key={campaign.id} href={`/campaigns/${campaign.id}`} className="block" aria-label={`View ${campaign.campaignTitle}`}>
@@ -83,7 +90,7 @@ export default function CampaignsPage() {
                             strokeLinejoin="round"
                           />
                         </svg>
-                        {donors} donors
+                        Supporters
                       </span>
                       <span className="flex items-center gap-1 text-emerald-600">
                         <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden>

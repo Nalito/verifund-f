@@ -1,12 +1,28 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { campaigns } from "../campaigns";
+import type { Campaign } from "../campaigns";
 import DonateDrawer from "./DonateDrawer";
 
 type CampaignDetailPageProps = {
-  params: Promise<{ id: string }>;
+	params: Promise<{ id: string }>;
 };
+
+async function getCampaigns(): Promise<Campaign[]> {
+	try {
+		const res = await fetch(`${process.env.NEXT_PUBLIC_BASEURL}/api/campaigns`, {
+			cache: "no-store",
+		});
+
+		if (!res.ok) {
+			return [];
+		}
+
+		return res.json();
+	} catch {
+		return [];
+	}
+}
 
 function formatNaira(amount: number) {
 	return `₦${amount.toLocaleString("en-NG")}`;
@@ -20,12 +36,9 @@ function getDaysLeft(deadline: string) {
 	return Math.max(days, 0);
 }
 
-export function generateStaticParams() {
-	return campaigns.map((campaign) => ({ id: campaign.id }));
-}
-
 export default async function CampaignDetailPage({ params }: CampaignDetailPageProps) {
 	const { id } = await params;
+	const campaigns = await getCampaigns();
 	const campaign = campaigns.find((item) => item.id === id);
 
 	if (!campaign) {
@@ -49,7 +62,7 @@ export default async function CampaignDetailPage({ params }: CampaignDetailPageP
 						<div className="grid gap-4 md:grid-cols-[320px_1fr]">
 							<div className="relative h-60 w-full overflow-hidden rounded-xl">
 								<Image
-									src={campaign.images[0]}
+									src={campaign.images[0] ?? "/campaigns/medical-campaign.png"}
 									alt={campaign.campaignTitle}
 									fill
 									className="object-cover object-top"
@@ -70,7 +83,7 @@ export default async function CampaignDetailPage({ params }: CampaignDetailPageP
 											<path d="M10 2.5l6.25 2.5v4.167c0 3.858-2.666 7.434-6.25 8.333-3.584-.9-6.25-4.475-6.25-8.333V5L10 2.5z" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
 											<path d="M7.5 10l1.667 1.667L12.5 8.333" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
 										</svg>
-										Verified Campaign
+										{campaign.status}
 									</span>
 								</div>
 
@@ -135,11 +148,15 @@ export default async function CampaignDetailPage({ params }: CampaignDetailPageP
 								</div>
 								<div>
 									<p className="text-lg font-bold text-emerald-700">Verified</p>
-									<p className="text-slate-500">Campaign</p>
+									<p className="text-slate-500">{campaign.status}</p>
 								</div>
 							</div>
 
-							<DonateDrawer campaignTitle={campaign.campaignTitle} imageSrc={campaign.images[0]} />
+							<DonateDrawer
+								campaignId={campaign.id}
+								campaignTitle={campaign.campaignTitle}
+								imageSrc={campaign.images[0] ?? "/campaigns/medical-campaign.png"}
+							/>
 						</div>
 
 						<div className="rounded-xl border border-slate-200 p-5">
@@ -159,7 +176,7 @@ export default async function CampaignDetailPage({ params }: CampaignDetailPageP
 								</div>
 								<div className="flex items-center justify-between text-slate-500">
 									<span>Verification Status</span>
-									<span className="font-semibold text-emerald-700">Verified</span>
+									<span className="font-semibold text-emerald-700">{campaign.status}</span>
 								</div>
 							</div>
 						</div>

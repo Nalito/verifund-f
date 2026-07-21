@@ -1,22 +1,48 @@
-"use client";
+ "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import axios from "axios";
 
 export default function UserLoginPage() {
-  const attemptLogin = async () => {
-    try {
-      const payLoad = {
-        "email": "test@user.co",
-        "password": "testuser",
-      }
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-      const response = await axios.post("https://verifund-mmwl.onrender.com/api/auth/login", payLoad);
-      console.log("Login successful:", response.data);
-    } catch (error) {
-      console.error("Login failed:", error);
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+
+    try {
+      const response = await axios.post(`${process.env.NEXT_PUBLIC_BASEURL}/api/auth/login`, {
+        email,
+        password,
+      });
+
+      const data = response.data;
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("user", JSON.stringify({
+        email: data.email,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        role: data.role,
+      }));
+
+      router.push("/dashboard");
+    } catch (err) {
+      if (axios.isAxiosError(err) && err.response?.status === 401) {
+        setError("Invalid email or password.");
+      } else {
+        setError("Something went wrong. Please try again.");
+      }
+    } finally {
+      setLoading(false);
     }
-  }
+  };
 
   return (
     <main className="px-4 pb-14 pt-6 sm:px-8 lg:px-12">
@@ -36,7 +62,7 @@ export default function UserLoginPage() {
           </div>
         </div>
 
-        <form className="space-y-4" action="#" method="post">
+        <form className="space-y-4" onSubmit={handleSubmit}>
           <div>
             <label htmlFor="email" className="mb-1 block text-sm font-medium text-slate-700">
               Email
@@ -45,6 +71,9 @@ export default function UserLoginPage() {
               id="email"
               type="email"
               placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
               className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
             />
           </div>
@@ -57,12 +86,23 @@ export default function UserLoginPage() {
               id="password"
               type="password"
               placeholder="Enter password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
               className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
             />
           </div>
 
-          <button type="submit" className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
-            Log In
+          {error && (
+            <p className="text-sm text-red-600">{error}</p>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            {loading ? "Logging in…" : "Log In"}
           </button>
 
           <p className="text-center text-sm text-slate-500">
@@ -72,9 +112,6 @@ export default function UserLoginPage() {
             </Link>
           </p>
         </form>
-        <button onClick={attemptLogin} className="w-full rounded-lg bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500">
-          Attempt Test Login
-        </button>
       </section>
     </main>
   );

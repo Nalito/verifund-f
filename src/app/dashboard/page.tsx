@@ -1,5 +1,6 @@
 "use client";
 
+import axios from "axios";
 import { Bell, BookOpenText, ClipboardList, FileBarChart2, FileText, LayoutDashboard, LogOut, Receipt, UserCircle2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -64,6 +65,286 @@ const statCards = [
   { title: "Remaining Balance", value: "₦900,000", accent: "text-slate-900" },
   { title: "Total Donors", value: "120", accent: "text-emerald-600" },
 ];
+
+const campaignCategoryOptions = [
+  "HEALTH",
+  "EDUCATION",
+  "EMERGENCY",
+  "BUSINESS",
+  "COMMUNITY",
+  "DISASTER_RELIEF",
+  "RELIGION",
+  "OTHER",
+];
+
+type CampaignCreatePayload = {
+  name: string;
+  campaignTitle: string;
+  story: string;
+  images: string[];
+  amountNeeded: number;
+  category: string;
+  supportingDocuments: string[];
+  verificationDeadline: string;
+  location: string;
+};
+
+type CampaignCreateResponse = CampaignCreatePayload & {
+  id: string;
+  amountRaised: number;
+  amountSpent: number;
+  status: string;
+  createdAt: string;
+};
+
+type CampaignFormState = {
+  name: string;
+  campaignTitle: string;
+  story: string;
+  images: string;
+  amountNeeded: string;
+  category: string;
+  supportingDocuments: string;
+  verificationDeadline: string;
+  location: string;
+};
+
+const initialCampaignForm: CampaignFormState = {
+  name: "",
+  campaignTitle: "",
+  story: "",
+  images: "",
+  amountNeeded: "",
+  category: "HEALTH",
+  supportingDocuments: "",
+  verificationDeadline: "",
+  location: "",
+};
+
+function toStringList(value: string) {
+  return value
+    .split(/\r?\n|,/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function MyCampaignsTab({ authToken }: { authToken: string }) {
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [form, setForm] = useState<CampaignFormState>(initialCampaignForm);
+  const [createdCampaigns, setCreatedCampaigns] = useState<CampaignCreateResponse[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [submitSuccess, setSubmitSuccess] = useState("");
+
+  const handleChange = (field: keyof CampaignFormState, value: string) => {
+    setForm((previous) => ({ ...previous, [field]: value }));
+  };
+
+  const handleCreateCampaign = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSubmitError("");
+    setSubmitSuccess("");
+
+    if (!authToken) {
+      setSubmitError("No auth token found. Please sign in again.");
+      return;
+    }
+
+    const amountNeeded = Number(form.amountNeeded);
+    if (!Number.isFinite(amountNeeded) || amountNeeded <= 0) {
+      setSubmitError("Amount needed must be a valid number greater than zero.");
+      return;
+    }
+
+    const payload: CampaignCreatePayload = {
+      name: form.name.trim(),
+      campaignTitle: form.campaignTitle.trim(),
+      story: form.story.trim(),
+      images: toStringList(form.images),
+      amountNeeded,
+      category: form.category,
+      supportingDocuments: toStringList(form.supportingDocuments),
+      verificationDeadline: form.verificationDeadline,
+      location: form.location.trim(),
+    };
+
+    if (!payload.images.length) {
+      setSubmitError("Provide at least one image URL.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await axios.post<CampaignCreateResponse>(
+        `${process.env.NEXT_PUBLIC_BASEURL}/api/campaigns`,
+        payload,
+        {
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+          },
+        },
+      );
+
+      const createdCampaign = response.data;
+      setCreatedCampaigns((previous) => [createdCampaign, ...previous]);
+      setSubmitSuccess("Campaign created successfully.");
+      setForm(initialCampaignForm);
+      setIsDrawerOpen(false);
+    } catch {
+      setSubmitError("Unable to create campaign. Check your details and try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="rounded-xl border border-slate-200 bg-white p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">My Campaigns</h2>
+            <p className="mt-2 text-sm text-slate-600">Create and track your fundraising campaigns.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSubmitError("");
+              setSubmitSuccess("");
+              setIsDrawerOpen(true);
+            }}
+            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+          >
+            Create Campaign
+          </button>
+        </div>
+
+        {submitSuccess && <p className="mt-4 text-sm font-medium text-emerald-700">{submitSuccess}</p>}
+
+        <div className="mt-5 space-y-3">
+          {createdCampaigns.length === 0 && (
+            <p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+              No campaigns created in this session yet.
+            </p>
+          )}
+          {createdCampaigns.map((campaign) => (
+            <article key={campaign.id} className="rounded-lg border border-slate-200 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-slate-900">{campaign.campaignTitle}</h3>
+                <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">{campaign.status}</span>
+              </div>
+              <p className="mt-2 text-sm text-slate-600">{campaign.location}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+
+      {isDrawerOpen && (
+        <div className="fixed inset-0 z-50">
+          <button
+            type="button"
+            aria-label="Close create campaign panel"
+            onClick={() => setIsDrawerOpen(false)}
+            className="absolute inset-0 bg-slate-900/35"
+          />
+
+          <aside className="absolute right-0 top-0 h-full w-full max-w-xl overflow-y-auto bg-white p-5 shadow-2xl sm:p-6">
+            <button
+              type="button"
+              onClick={() => setIsDrawerOpen(false)}
+              className="text-sm font-medium text-slate-500 hover:text-slate-700"
+            >
+              ← Back to dashboard
+            </button>
+
+            <h3 className="mt-4 text-2xl font-extrabold text-slate-900">Create Campaign</h3>
+            <p className="mt-2 text-sm text-slate-600">Fill in the details to submit a new campaign for verification.</p>
+
+            <form className="mt-6 space-y-4" onSubmit={handleCreateCampaign}>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="name">
+                  Name
+                </label>
+                <input id="name" value={form.name} onChange={(event) => handleChange("name", event.target.value)} required className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500" />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="campaignTitle">
+                  Campaign Title
+                </label>
+                <input id="campaignTitle" value={form.campaignTitle} onChange={(event) => handleChange("campaignTitle", event.target.value)} required className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500" />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="story">
+                  Story
+                </label>
+                <textarea id="story" value={form.story} onChange={(event) => handleChange("story", event.target.value)} required rows={5} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500" />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="images">
+                  Images (comma-separated URLs)
+                </label>
+                <textarea id="images" value={form.images} onChange={(event) => handleChange("images", event.target.value)} required rows={3} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500" />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="amountNeeded">
+                  Amount Needed
+                </label>
+                <input id="amountNeeded" type="number" min="1" step="0.01" value={form.amountNeeded} onChange={(event) => handleChange("amountNeeded", event.target.value)} required className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500" />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="category">
+                  Category
+                </label>
+                <select id="category" value={form.category} onChange={(event) => handleChange("category", event.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500">
+                  {campaignCategoryOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="supportingDocuments">
+                  Supporting Documents (comma-separated URLs)
+                </label>
+                <textarea id="supportingDocuments" value={form.supportingDocuments} onChange={(event) => handleChange("supportingDocuments", event.target.value)} rows={3} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500" />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="verificationDeadline">
+                  Verification Deadline
+                </label>
+                <input id="verificationDeadline" type="date" value={form.verificationDeadline} onChange={(event) => handleChange("verificationDeadline", event.target.value)} required className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500" />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="location">
+                  Location
+                </label>
+                <input id="location" value={form.location} onChange={(event) => handleChange("location", event.target.value)} required className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500" />
+              </div>
+
+              {submitError && <p className="text-sm font-medium text-red-600">{submitError}</p>}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {submitting ? "Submitting..." : "Create Campaign"}
+              </button>
+            </form>
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}
 
 function TabPlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -137,13 +418,14 @@ function DashboardMain() {
 
 export default function UserDashboardPage() {
   const [activeTab, setActiveTab] = useState<TabKey>("dashboard");
+  const [authToken] = useState(() => (typeof window !== "undefined" ? localStorage.getItem("token") ?? "" : ""));
 
   const content = useMemo(() => {
     switch (activeTab) {
       case "dashboard":
         return <DashboardMain />;
       case "campaigns":
-        return <TabPlaceholder title="My Campaigns" description="Create, edit, and monitor your verified fundraising campaigns in one place." />;
+        return <MyCampaignsTab authToken={authToken} />;
       case "disbursements":
         return <TabPlaceholder title="Disbursement Requests" description="Submit and track release requests with supporting documents and approval status." />;
       case "payouts":
@@ -159,7 +441,7 @@ export default function UserDashboardPage() {
       default:
         return <DashboardMain />;
     }
-  }, [activeTab]);
+  }, [activeTab, authToken]);
 
   return (
     <main className="px-4 pb-10 pt-4 sm:px-8 lg:px-12">

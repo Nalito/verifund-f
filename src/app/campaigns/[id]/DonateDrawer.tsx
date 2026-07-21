@@ -1,9 +1,11 @@
 "use client";
 
 import Image from "next/image";
+import axios from "axios";
 import { useMemo, useState } from "react";
 
 type DonateDrawerProps = {
+  campaignId: string;
   campaignTitle: string;
   imageSrc: string;
 };
@@ -14,11 +16,19 @@ function formatNaira(amount: number) {
   return `₦ ${amount.toLocaleString("en-NG")}`;
 }
 
-export default function DonateDrawer({ campaignTitle, imageSrc }: DonateDrawerProps) {
+type DonationInitResponse = {
+  checkoutUrl: string;
+};
+
+export default function DonateDrawer({ campaignId, campaignTitle, imageSrc }: DonateDrawerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedAmount, setSelectedAmount] = useState<number>(25000);
   const [customAmount, setCustomAmount] = useState<string>("25000");
   const [donateAnonymously, setDonateAnonymously] = useState(false);
+  const [donorName, setDonorName] = useState("");
+  const [donorEmail, setDonorEmail] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const resolvedAmount = useMemo(() => {
     const parsed = Number(customAmount.replace(/[^\d]/g, ""));
@@ -27,6 +37,53 @@ export default function DonateDrawer({ campaignTitle, imageSrc }: DonateDrawerPr
     }
     return parsed;
   }, [customAmount, selectedAmount]);
+
+  const handleContinue = async () => {
+    setError("");
+
+    if (resolvedAmount <= 0) {
+      setError("Enter a valid donation amount.");
+      return;
+    }
+
+    const trimmedEmail = donorEmail.trim();
+    const trimmedName = donorName.trim();
+    const effectiveName = donateAnonymously ? "Anonymous" : trimmedName;
+
+    if (!trimmedEmail) {
+      setError("Donor email is required.");
+      return;
+    }
+
+    if (!donateAnonymously && !trimmedName) {
+      setError("Donor name is required unless you donate anonymously.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response = await axios.post<DonationInitResponse>(
+        `${process.env.NEXT_PUBLIC_BASEURL}/api/donations/${campaignId}`,
+        {
+          donorName: effectiveName,
+          donorEmail: trimmedEmail,
+          amount: resolvedAmount,
+        },
+      );
+
+      const checkoutUrl = response.data?.checkoutUrl;
+      if (!checkoutUrl) {
+        setError("Payment link was not returned. Please try again.");
+        return;
+      }
+
+      window.location.assign(checkoutUrl);
+    } catch {
+      setError("Unable to start payment right now. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <>
@@ -70,8 +127,7 @@ export default function DonateDrawer({ campaignTitle, imageSrc }: DonateDrawerPr
               <span className="rounded-full bg-emerald-600 px-2 py-1 text-white">1</span>
               <span className="text-emerald-600">Amount</span>
               <span>2 Details</span>
-              <span>3 Payment</span>
-              <span>4 Success</span>
+              <span>3 Checkout</span>
             </div>
 
             <div className="mt-6">
@@ -127,6 +183,36 @@ export default function DonateDrawer({ campaignTitle, imageSrc }: DonateDrawerPr
               <p className="mt-2 text-xs text-slate-400">You can choose to remain anonymous.</p>
             </div>
 
+            <div className="mt-4 space-y-3">
+              <div>
+                <label htmlFor="donor-name" className="text-sm font-semibold text-slate-700">
+                  Donor Name
+                </label>
+                <input
+                  id="donor-name"
+                  type="text"
+                  value={donorName}
+                  onChange={(event) => setDonorName(event.target.value)}
+                  disabled={donateAnonymously}
+                  placeholder={donateAnonymously ? "Anonymous" : "Enter your full name"}
+                  className="mt-2 w-full rounded-md border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 disabled:bg-slate-50"
+                />
+              </div>
+              <div>
+                <label htmlFor="donor-email" className="text-sm font-semibold text-slate-700">
+                  Donor Email
+                </label>
+                <input
+                  id="donor-email"
+                  type="email"
+                  value={donorEmail}
+                  onChange={(event) => setDonorEmail(event.target.value)}
+                  placeholder="you@example.com"
+                  className="mt-2 w-full rounded-md border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"
+                />
+              </div>
+            </div>
+
             <div className="mt-4 flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2">
               <div>
                 <p className="text-sm font-semibold text-slate-700">Donate anonymously</p>
@@ -148,10 +234,14 @@ export default function DonateDrawer({ campaignTitle, imageSrc }: DonateDrawerPr
 
             <button
               type="button"
-              className="mt-6 w-full rounded-lg bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
+              onClick={handleContinue}
+              disabled={loading}
+              className="mt-6 w-full rounded-lg bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
             >
-              Continue →
+              {loading ? "Redirecting to checkout..." : "Continue to payment →"}
             </button>
+
+            {error && <p className="mt-3 text-xs font-medium text-red-600">{error}</p>}
 
             <p className="mt-3 text-xs text-slate-500">Your donation is secure and will go directly to this verified campaign.</p>
             <p className="mt-1 text-xs font-semibold text-emerald-600">🔒 SSL Secured</p>
