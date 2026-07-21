@@ -20,6 +20,23 @@ type DonationInitResponse = {
   checkoutUrl: string;
 };
 
+type VerifyDonationResponse = {
+  paid: boolean;
+  paymentStatus: string;
+  amountPaid: number;
+  paymentReference: string;
+  transactionReference: string;
+};
+
+function extractPaymentReferenceFromUrl(checkoutUrl: string) {
+  try {
+    const parsed = new URL(checkoutUrl);
+    return parsed.searchParams.get("paymentReference") ?? "";
+  } catch {
+    return "";
+  }
+}
+
 export default function DonateDrawer({ campaignId, campaignTitle, imageSrc }: DonateDrawerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedAmount, setSelectedAmount] = useState<number>(25000);
@@ -28,7 +45,10 @@ export default function DonateDrawer({ campaignId, campaignTitle, imageSrc }: Do
   const [donorName, setDonorName] = useState("");
   const [donorEmail, setDonorEmail] = useState("");
   const [loading, setLoading] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState("");
+  const [pendingPaymentReference, setPendingPaymentReference] = useState("");
+  const [showVerifyButton, setShowVerifyButton] = useState(false);
 
   const resolvedAmount = useMemo(() => {
     const parsed = Number(customAmount.replace(/[^\d]/g, ""));
@@ -77,11 +97,48 @@ export default function DonateDrawer({ campaignId, campaignTitle, imageSrc }: Do
         return;
       }
 
-      window.location.assign(checkoutUrl);
+      const paymentReference = extractPaymentReferenceFromUrl(checkoutUrl);
+      if (paymentReference) {
+        localStorage.setItem("pendingDonationPaymentReference", paymentReference);
+      }
+
+      const popup = window.open(checkoutUrl, "_blank", "noopener,noreferrer");
+      if (!popup) {
+        window.location.assign(checkoutUrl);
+        return;
+      }
+
+      if (paymentReference) {
+        setPendingPaymentReference(paymentReference);
+        setShowVerifyButton(true);
+      }
     } catch {
       setError("Unable to start payment right now. Please try again.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleVerifyPayment = async () => {
+    setShowVerifyButton(false);
+
+    if (!pendingPaymentReference) {
+      setError("No payment reference found to verify.");
+      window.location.reload();
+      return;
+    }
+
+    setVerifying(true);
+    setError("");
+    try {
+      await axios.get<VerifyDonationResponse>(
+        `${process.env.NEXT_PUBLIC_BASEURL}/api/donations/verify/${pendingPaymentReference}`,
+      );
+    } catch {
+      setError("Unable to verify payment right now.");
+    } finally {
+      setVerifying(false);
+      window.location.reload();
     }
   };
 
@@ -240,6 +297,17 @@ export default function DonateDrawer({ campaignId, campaignTitle, imageSrc }: Do
             >
               {loading ? "Redirecting to checkout..." : "Continue to payment →"}
             </button>
+
+            {showVerifyButton && (
+              <button
+                type="button"
+                onClick={handleVerifyPayment}
+                disabled={verifying}
+                className="mt-3 w-full rounded-lg border border-emerald-600 px-4 py-3 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-60"
+              >
+                {verifying ? "Verifying payment..." : "Verify Payment"}
+              </button>
+            )}
 
             {error && <p className="mt-3 text-xs font-medium text-red-600">{error}</p>}
 

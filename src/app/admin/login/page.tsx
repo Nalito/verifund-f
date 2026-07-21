@@ -1,6 +1,54 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import axios from "axios";
 
 export default function AdminLoginPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+
+    try {
+      const response = await axios.post(`${process.env.NEXT_PUBLIC_BASEURL}/api/auth/login`, {
+        email,
+        password,
+      });
+
+      const data = response.data;
+      if (data.role !== "ADMIN") {
+        router.push("/login?message=This%20account%20does%20not%20have%20admin%20access.%20Please%20use%20user%20login.");
+        return;
+      }
+
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("user", JSON.stringify({
+        email: data.email,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        role: data.role,
+      }));
+
+      router.push("/admin/dashboard");
+    } catch (err) {
+      if (axios.isAxiosError(err) && err.response?.status === 401) {
+        setError("Invalid email or password.");
+      } else {
+        setError("Something went wrong. Please try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <main className="px-4 pb-14 pt-6 sm:px-8 lg:px-12">
       <section className="mx-auto grid w-full max-w-5xl gap-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2 md:p-8">
@@ -19,7 +67,7 @@ export default function AdminLoginPage() {
           </div>
         </div>
 
-        <form className="space-y-4" action="#" method="post">
+        <form className="space-y-4" onSubmit={handleSubmit}>
           <div>
             <label htmlFor="admin-email" className="mb-1 block text-sm font-medium text-slate-700">
               Admin email
@@ -28,6 +76,9 @@ export default function AdminLoginPage() {
               id="admin-email"
               type="email"
               placeholder="admin@verifund.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
               className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500"
             />
           </div>
@@ -40,20 +91,22 @@ export default function AdminLoginPage() {
               id="admin-password"
               type="password"
               placeholder="Enter password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
               className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500"
             />
           </div>
 
-          <button type="submit" className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">
-            Admin Log In
-          </button>
+          {error && <p className="text-sm text-red-600">{error}</p>}
 
-          <Link
-            href="/admin/dashboard"
-            className="block w-full rounded-lg border border-indigo-200 px-4 py-2.5 text-center text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
           >
-            Continue to Admin Dashboard
-          </Link>
+            {loading ? "Logging in…" : "Admin Log In"}
+          </button>
 
           <p className="text-center text-sm text-slate-500">
             Need an admin account?{" "}

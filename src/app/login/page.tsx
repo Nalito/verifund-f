@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import axios from "axios";
 
 export default function UserLoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const infoMessage = searchParams.get("message") ?? "";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,6 +97,10 @@ export default function UserLoginPage() {
 
           {error && (
             <p className="text-sm text-red-600">{error}</p>
+          )}
+
+          {infoMessage && (
+            <p className="text-sm text-amber-700">{infoMessage}</p>
           )}
 
           <button
